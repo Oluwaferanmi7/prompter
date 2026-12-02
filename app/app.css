@@ -2451,3 +2451,17 @@ input[type='range']::-moz-range-thumb {
   font-size: 12px;
   color: var(--muted);
 }
+.sx-none,
+.sx-closed {
+  font-size: 13px;
+  color: var(--muted);
+  padding: 4px 2px;
+}
+.sx-closed {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.sx-closed span {
+  flex: 1;
+}
