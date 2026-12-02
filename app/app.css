@@ -2351,3 +2351,103 @@ input[type='range']::-moz-range-thumb {
     overflow-y: auto;
   }
 }
+
+/* Church apps (js/suite.js): the suite account's computers, on Home */
+.home-suite {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  font-family: var(--f-ui);
+}
+.home-suite[hidden] {
+  display: none;
+}
+.sx-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.sx-head b {
+  flex: 1 1 100%;
+  font-size: 15px;
+}
+.sx-head small {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--muted);
+}
+.sx-tabs {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.sx-tab {
+  flex: none;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--text);
+  font: 600 14px var(--f-ui);
+}
+.sx-tab.on {
+  background: var(--yellow);
+  border-color: var(--yellow);
+  color: var(--on-yellow);
+}
+.sx-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sx-pc {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--text);
+  font: 600 15px var(--f-ui);
+  text-align: left;
+}
+.sx-pc i {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--muted);
+  opacity: 0.5;
+}
+.sx-pc.open i {
+  background: var(--ok);
+  opacity: 1;
+}
+.sx-pc span {
+  flex: 1;
+}
+.sx-pc small {
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--muted);
+}
+.sx-pc.busy {
+  opacity: 0.5;
+}
+.sx-note {
+  font-size: 12px;
+  color: var(--muted);
+}
