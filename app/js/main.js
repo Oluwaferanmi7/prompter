@@ -8,6 +8,7 @@ import { createTakeLog } from './takelog.js';
 import { createHome } from './home.js';
 import { createCloud } from './cloud.js';
 import { createCamera } from './camera.js';
+import { createVideos } from './videos.js';
 import { createHub, hubAvailable } from './hub.js';
 import { createCamFeed } from './camfeed.js';
 
@@ -346,6 +347,7 @@ const showLocal = () => (location.hash = '');
 const showHome = () => (location.hash = '#/home');
 const showCamera = () => (location.hash = '#/camera');
 const showHub = () => (location.hash = '#/hub');
+const showVideos = () => (location.hash = '#/videos');
 const showCamFeed = () => (location.hash = '#/feed');
 
 prompter = createPrompter({
@@ -367,6 +369,8 @@ remote = createRemote({ link, hub, toast, onHome: showHome });
 camera = createCamera({ engine: prompter.engine, log, toast });
 hubView = createHub({ link, hub, remote, prompter, log, toast, onHome: showHome });
 camFeed = createCamFeed({ link, hub, toast, onHome: showHome });
+const videos = createVideos({ toast, onHome: showHome });
+if (store.NS) window.__videos = videos; // test bench (?bench=) only
 // Phones joining as cameras call in; only the Hub (desktop app) takes the call.
 link.onCall = (call, code) => (hubAvailable() ? hubView.onCall(code, call) : call.close());
 home = createHome({
@@ -378,6 +382,7 @@ home = createHome({
   onTeleprompter: showLocal,
   onCamera: showCamera,
   onHub: showHub,
+  onVideos: showVideos,
   onCamFeed: showCamFeed,
   onRemote: showRemote,
   onScripts() {
@@ -391,12 +396,14 @@ home = createHome({
 
 function route() {
   const hash = location.hash;
-  const screen = hash.startsWith('#/remote') ? 'remote' : hash.startsWith('#/home') ? 'home' : hash.startsWith('#/camera') ? 'camera' : hash.startsWith('#/hub') ? 'hub' : hash.startsWith('#/feed') ? 'feed' : 'local';
+  const screen = hash.startsWith('#/remote') ? 'remote' : hash.startsWith('#/home') ? 'home' : hash.startsWith('#/camera') ? 'camera' : hash.startsWith('#/hub') ? 'hub' : hash.startsWith('#/feed') ? 'feed' : hash.startsWith('#/videos') ? 'videos' : 'local';
   screenNow = screen;
   if (screen === 'feed') camFeed.enter();
   else camFeed.leave();
   if (screen === 'hub') hubView.enter();
   else hubView.leave();
+  if (screen === 'videos') videos.enter();
+  else videos.leave();
   if (screen === 'camera') {
     prompter.controls.closePanel();
     camera.enter();

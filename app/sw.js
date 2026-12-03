@@ -1,6 +1,6 @@
 // Offline cache for the app shell. Stale-while-revalidate: opens instantly (even with
 // no signal on set), fetches updates in the background for the next launch.
-const VERSION = 'prompter-v28';
+const VERSION = 'prompter-v29';
 const SHELL = [
   './',
   'index.html',
@@ -20,6 +20,7 @@ const SHELL = [
   'js/suite.js',
   'js/studio.js',
   'js/hub.js',
+  'js/videos.js',
   'js/importer.js',
   'js/engine.js',
   'js/library.js',

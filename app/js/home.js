@@ -5,6 +5,7 @@ import * as lib from './library.js';
 import * as store from './store.js';
 import { hubAvailable } from './hub.js';
 import { createSuite } from './suite.js';
+import { videosAvailable } from './videos.js';
 
 const $ = (id) => document.getElementById(id);
 const ICON = {
@@ -13,10 +14,11 @@ const ICON = {
   viewer: '<svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
   hub: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4M7 8h4M7 11h6"/><circle cx="16" cy="9.5" r="1.5"/></svg>',
   feed: '<svg viewBox="0 0 24 24"><rect x="3" y="7" width="12" height="10" rx="2"/><path d="M15 11l4-2.5v7L15 13"/><path d="M19 4.5a6 6 0 0 1 2.5 3M17.5 6.5a3 3 0 0 1 1.5 1.5"/></svg>',
+  film: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M3 15h18M8 5v4M16 5v4M8 15v4M16 15v4"/><path d="M10.5 10.6v2.8l2.5-1.4z" fill="currentColor"/></svg>',
   cam: '<svg viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10.5l5-3v9l-5-3"/><path d="M6 10h6M6 13h4"/></svg>',
 };
 
-export function createHome({ link, hub, cloud, summary, toast, onTeleprompter, onCamera, onHub, onCamFeed, onScripts, onRemote, onLogs, onRecordings, recCounts }) {
+export function createHome({ link, hub, cloud, summary, toast, onTeleprompter, onCamera, onHub, onCamFeed, onScripts, onRemote, onLogs, onRecordings, recCounts, onVideos }) {
   const view = $('home');
   view.innerHTML = `
     <div class="home-in">
@@ -29,6 +31,10 @@ export function createHome({ link, hub, cloud, summary, toast, onTeleprompter, o
       ${hubAvailable() ? `<button class="mode hub-card" data-m="hub">
         <span class="m-ico">${ICON.hub}</span>
         <span class="m-txt"><b>Hub</b><small>The cameras and mics plugged into this computer</small></span><span class="m-go">›</span>
+      </button>` : ''}
+      ${videosAvailable() ? `<button class="mode" data-m="videos">
+        <span class="m-ico">${ICON.film}</span>
+        <span class="m-txt"><b>Videos</b><small>Edits Claude made from your recordings, ready for you</small></span><span class="m-go">›</span>
       </button>` : ''}
       <button class="mode" data-m="cam">
         <span class="m-ico">${ICON.cam}</span>
@@ -115,6 +121,7 @@ export function createHome({ link, hub, cloud, summary, toast, onTeleprompter, o
     if (m === 'tele') onTeleprompter();
     else if (m === 'cam') onCamera();
     else if (m === 'hub') onHub();
+    else if (m === 'videos') onVideos();
     else if (m === 'feed') onCamFeed();
     else if (m) {
       // Remote / Viewer: straight in if we know which device, otherwise ask for its code.
