@@ -57,6 +57,15 @@ export function end(id, patch = {}) {
   });
 }
 
+// Extra facts about a recording, e.g. { saved: time } once it went to Photos/Files.
+export function mark(id, patch) {
+  return tx(['recs'], 'readwrite', async (t) => {
+    const recs = t.objectStore('recs');
+    const r = await req(recs.get(id));
+    if (r) recs.put({ ...r, ...patch });
+  });
+}
+
 // Newest first. A recording that never finished (crash, reload, phone died) shows as
 // recovered: everything up to the last saved second is there.
 export async function list() {

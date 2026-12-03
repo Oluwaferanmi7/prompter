@@ -183,6 +183,27 @@ export function createRemote({ link, hub, toast, onHome }) {
   let lastSeekSent = 0;
   let pastIdx = -1;
   let raf = 0;
+  // A viewer (or a remote waiting for the seat) can scroll anywhere in the script to read
+  // ahead or back; it stops following until "Back to speaker". Only someone in control
+  // moves the teleprompter by scrolling, so for them there's nothing to detach from.
+  let detached = false;
+  const syncBtn = document.createElement('button');
+  syncBtn.className = 'sync-btn';
+  syncBtn.hidden = true;
+  syncBtn.innerHTML = '<span>↓</span> Back to speaker';
+  preview.closest('.preview-wrap').appendChild(syncBtn);
+  function setDetached(on) {
+    detached = on;
+    syncBtn.hidden = !on;
+  }
+  syncBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setDetached(false);
+    lastUser = 0;
+    touching = false;
+    targetY = yForAnchor(ps.a, m);
+  });
+  syncBtn.addEventListener('mousedown', (e) => e.stopPropagation());
   let lastT = 0;
   // The preview is a scaled copy of the teleprompter screen: same font size relative to
   // the screen width, same margins, so lines wrap identically and "three lines down"
@@ -216,6 +237,7 @@ export function createRemote({ link, hub, toast, onHome }) {
     pastIdx = -1;
   }
   function renderPreview(resetPos) {
+    if (resetPos) setDetached(false); // a new script: follow the speaker again
     const s = lib.get(ps.scriptId);
     renderScript(pv, s ? (s.text.trim() ? s.text : 'This script is empty. Tap the pencil to write it.') : link.connected ? 'Waiting for the teleprompter…' : 'Not connected.');
     $('r-title').textContent = s ? s.title || 'Untitled' : 'Remote';
@@ -259,7 +281,7 @@ export function createRemote({ link, hub, toast, onHome }) {
       lastUser = performance.now();
       displayY = targetY = st;
       lastProg = st;
-      if (!inControl()) return;
+      if (!inControl()) return setDetached(true);
       const now = performance.now();
       if (now - lastSeekSent > 33) {
         lastSeekSent = now;
@@ -289,7 +311,7 @@ export function createRemote({ link, hub, toast, onHome }) {
     raf = requestAnimationFrame(frame);
     const dt = Math.min(0.05, (t - (lastT || t)) / 1000);
     lastT = t;
-    if (userActive()) targetY = displayY = preview.scrollTop;
+    if (userActive() || detached) targetY = displayY = preview.scrollTop;
     else {
       if (ps.playing && link.connected) targetY += ps.speed * 0.1 * pvLineH() * dt;
       targetY = Math.max(0, Math.min(m.total, targetY));
@@ -309,6 +331,7 @@ export function createRemote({ link, hub, toast, onHome }) {
   // ================================================================ link
   function linkStatus() {
     applyRole();
+    if (detached && inControl()) setDetached(false); // got the seat: scrolling drives it again
     const t = link.targetStatus;
     if (t !== 'connected') rosterInfo = null;
     const mode = hub.role === 'viewer' ? ' · Viewer' : rosterInfo && !rosterInfo.you.control ? ' · Waiting' : '';
@@ -357,7 +380,7 @@ export function createRemote({ link, hub, toast, onHome }) {
       ps = msg;
       if (scriptChanged) renderPreview(true);
       else if (sizeChanged) layoutPreview();
-      if (!userActive()) targetY = yForAnchor(msg.a, m);
+      if (!userActive() && !detached) targetY = yForAnchor(msg.a, m);
       $('r-progress').style.width = Math.round((msg.progress || 0) * 1000) / 10 + '%';
       $('r-left').textContent = fmtTime(msg.remain);
       const heard = $('r-heard');

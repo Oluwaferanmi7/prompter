@@ -2465,3 +2465,42 @@ input[type='range']::-moz-range-thumb {
 .sx-closed span {
   flex: 1;
 }
+
+/* Viewer scrolled away from the speaker: one tap to follow again. */
+.sync-btn {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  z-index: 5;
+  border: 0;
+  border-radius: 999px;
+  padding: 9px 16px;
+  font: 600 14px/1 Montserrat, system-ui, sans-serif;
+  color: #0b1628;
+  background: var(--gold);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+}
+.sync-btn[hidden] {
+  display: none;
+}
+.sync-btn span {
+  margin-right: 4px;
+}
+
+/* Home → Recordings: how many takes never left the app. */
+.rec-badge {
+  display: inline-block;
+  min-width: 18px;
+  margin-left: 6px;
+  padding: 2px 5px;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 14px;
+  color: #fff;
+  background: var(--bad);
+}
+.rec-badge[hidden] {
+  display: none;
+}

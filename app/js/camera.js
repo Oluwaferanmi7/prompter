@@ -232,9 +232,16 @@ export function createCamera({ engine, log, toast }) {
     setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
     return true;
   }
+  // A take that went out through the share sheet is marked, so Recordings (and Home) can
+  // tell which takes still only exist inside the app.
+  async function shareRec(id, f, title) {
+    const ok = await share(f, title);
+    if (ok) recs.mark(id, { saved: Date.now() }).catch(() => {});
+    return ok;
+  }
   async function offerSave(id) {
     const f = await recs.file(id);
-    if (!f || !active) return toast('Saved in Recordings.');
+    if (!f || !active) return toast('Saved in the app: Home → Recordings.');
     view.querySelector('.save-sheet')?.remove();
     const sheet = document.createElement('div');
     sheet.className = 'modal save-sheet';
@@ -243,24 +250,34 @@ export function createCamera({ engine, log, toast }) {
       <p class="muted small save-hint">Opens the share sheet: choose <b>Save Video</b>. It also stays in Recordings until you delete it.</p></div>`;
     sheet.addEventListener('click', async (e) => {
       const s = e.target.closest('[data-s]')?.dataset.s;
-      if (e.target === sheet || s === 'later') return sheet.remove();
+      if (e.target === sheet || s === 'later') {
+        sheet.remove();
+        return toast('Kept in the app: Home → Recordings.');
+      }
       if (s === 'save') {
-        if (await share(f, 'Sapphire take')) sheet.remove();
+        if (await shareRec(id, f, 'Sapphire take')) sheet.remove();
       }
     });
     view.appendChild(sheet);
   }
 
   // ------------------------------------------------------------------ recordings list
-  async function openList() {
+  // Opened from the camera's library button or from Home → Recordings (host = that screen).
+  async function openList(host = view) {
     const sheet = document.createElement('div');
     sheet.className = 'modal';
+    // On iPhone, Safari and the Home Screen app keep separate storage: a take recorded in one
+    // can't be seen from the other. Say so where people go looking.
+    const ios = /iP(hone|ad|od)/.test(navigator.userAgent);
+    const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+    const where = ios ? (standalone ? 'in the Home Screen app' : 'in Safari') : 'in this browser';
+    const other = ios ? (standalone ? 'in Safari' : 'in the Home Screen app') : 'elsewhere';
     sheet.innerHTML = `<div class="modal-card logs-card"><div class="a-title">Recordings</div>
-      <p class="muted small">Kept in the app on this device. <b>Save / Share</b> → Save Video puts it in Photos (or AirDrop, Files, Drive). Delete here afterwards to free space.</p>
+      <p class="muted small">Kept in the app on this device, <b>${where}</b> (takes recorded ${other} are kept there). <b>Save / Share</b> → Save Video puts a take in Photos (or AirDrop, Files, Drive). Delete here afterwards to free space.</p>
       <ul class="log-list"><li class="muted small">Loading…</li></ul><button class="cancel">Close</button></div>`;
     sheet.querySelector('.cancel').onclick = () => sheet.remove();
     sheet.addEventListener('click', (e) => e.target === sheet && sheet.remove());
-    view.appendChild(sheet);
+    host.appendChild(sheet);
     const ul = sheet.querySelector('.log-list');
     const all = (await recs.list()).filter((r) => r.id !== rec?.id);
     ul.replaceChildren();
@@ -271,13 +288,13 @@ export function createCamera({ engine, log, toast }) {
       li.innerHTML = `<div class="rec-txt"><div class="si-title"><span></span></div><div class="si-meta"></div></div>
         <button class="btn small primary" data-r="share">Save / Share</button><button class="btn small ghost" data-r="del">Delete</button>`;
       li.querySelector('.si-title span').textContent = r.title;
-      li.querySelector('.si-meta').textContent = `${new Date(r.started).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} · ${fmt(r.ended - r.started)} · ${mb(r.bytes)}${r.recovered ? ' · recovered' : ''}`;
+      li.querySelector('.si-meta').textContent = `${new Date(r.started).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} · ${fmt(r.ended - r.started)} · ${mb(r.bytes)}${r.recovered ? ' · recovered' : ''}${r.saved ? ' · saved' : ' · not saved to Photos yet'}`;
       // Prepared up front so the tap opens the share sheet straight away.
       const ready = recs.file(r.id);
       li.querySelector('[data-r=share]').onclick = async () => {
         const f = await ready;
         if (!f) return toast('That recording is gone.');
-        share(f, r.title);
+        if (await shareRec(r.id, f, r.title)) li.querySelector('.si-meta').textContent = li.querySelector('.si-meta').textContent.replace(' · not saved to Photos yet', ' · saved');
       };
       li.querySelector('[data-r=del]').onclick = async () => {
         if (!confirm(`Delete this recording of “${r.title}” from this device? Make sure you've saved it somewhere first.`)) return;
@@ -294,6 +311,12 @@ export function createCamera({ engine, log, toast }) {
     },
     get recording() {
       return !!rec;
+    },
+    recordings: (host) => openList(host),
+    // For Home: how many takes exist and how many never left the app.
+    async counts() {
+      const all = await recs.list().catch(() => []);
+      return { all: all.length, unsaved: all.filter((r) => !r.saved).length };
     },
     async enter() {
       if (active) return;

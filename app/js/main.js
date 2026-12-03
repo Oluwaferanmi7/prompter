@@ -385,6 +385,8 @@ home = createHome({
     prompter.controls.openPanel('scripts');
   },
   onLogs: (where) => prompter.controls.openLogs(where),
+  onRecordings: (where) => camera.recordings(where),
+  recCounts: () => camera.counts(),
 });
 
 function route() {

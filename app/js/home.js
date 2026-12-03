@@ -16,7 +16,7 @@ const ICON = {
   cam: '<svg viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10.5l5-3v9l-5-3"/><path d="M6 10h6M6 13h4"/></svg>',
 };
 
-export function createHome({ link, hub, cloud, summary, toast, onTeleprompter, onCamera, onHub, onCamFeed, onScripts, onRemote, onLogs }) {
+export function createHome({ link, hub, cloud, summary, toast, onTeleprompter, onCamera, onHub, onCamFeed, onScripts, onRemote, onLogs, onRecordings, recCounts }) {
   const view = $('home');
   view.innerHTML = `
     <div class="home-in">
@@ -58,6 +58,7 @@ export function createHome({ link, hub, cloud, summary, toast, onTeleprompter, o
       <div class="home-suite" hidden></div>
       <div class="home-links">
         <button class="btn ghost small" data-l="scripts">Scripts</button>
+        <button class="btn ghost small" data-l="recs">Recordings<span class="rec-badge" hidden></span></button>
         <button class="btn ghost small" data-l="logs">Take logs</button>
         <button class="btn ghost small" data-suite-link>Church apps</button>
       </div>
@@ -121,6 +122,7 @@ export function createHome({ link, hub, cloud, summary, toast, onTeleprompter, o
       else askCode(m);
     } else if (l === 'scripts') onScripts();
     else if (l === 'logs') onLogs(view);
+    else if (l === 'recs') onRecordings(view);
   });
 
   function refresh() {
@@ -157,6 +159,13 @@ export function createHome({ link, hub, cloud, summary, toast, onTeleprompter, o
       btn.textContent = cloud.signedIn ? 'Sign out' : 'Sign in with Google';
       btn.className = 'btn small ' + (cloud.signedIn ? 'ghost' : 'primary');
     }
+    // Recordings live inside the app until shared: show how many never left it.
+    recCounts?.().then(({ unsaved }) => {
+      const b = view.querySelector('.rec-badge');
+      b.hidden = !unsaved;
+      b.textContent = unsaved;
+      b.title = `${unsaved} not saved to Photos yet`;
+    });
     view.querySelector('[data-code]').textContent = link.code;
     view.querySelector('[data-status]').textContent = link.host === 'ready' ? '' : link.host === 'offline' ? ' · offline' : ' · starting…';
   }
