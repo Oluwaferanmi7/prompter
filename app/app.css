@@ -2985,3 +2985,76 @@ input[type='range']::-moz-range-thumb {
     grid-row: 3;
   }
 }
+
+/* ------------------------------------------------------------------ Mic for the Hub */
+.camfeed.as-mic {
+  background: #0b1628;
+  color: #eaf3ff;
+}
+.cf-mic {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: calc(var(--sat) + 70px) 28px calc(var(--sab) + 28px);
+  text-align: center;
+}
+.cf-mic[hidden] {
+  display: none;
+}
+.cf-mic-ico {
+  width: 76px;
+  height: 76px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(197, 169, 74, 0.16);
+}
+.cf-mic-ico svg {
+  width: 38px;
+  height: 38px;
+  fill: none;
+  stroke: #c5a94a;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+.cf-mic-name {
+  font-family: var(--f-head);
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.cf-mic-kind {
+  max-width: 320px;
+  color: #9fb2cf;
+}
+.cf-meter {
+  width: min(320px, 100%);
+  height: 10px;
+}
+.cf-mic-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: min(320px, 100%);
+  text-align: left;
+}
+.cf-mic-pick select {
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid #283f63;
+  background: #13223a;
+  color: #eaf3ff;
+  font: inherit;
+}
+.cf-mic-rec {
+  max-width: 320px;
+  color: #9fb2cf;
+}
+.cf-mic-rec.on {
+  color: #ff8a78;
+  font-weight: 600;
+}

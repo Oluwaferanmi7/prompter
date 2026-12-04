@@ -28,7 +28,7 @@ const pick = (types) => types.find((t) => window.MediaRecorder?.isTypeSupported?
 const VIDEO = ['video/mp4;codecs=avc1.640028', 'video/mp4', 'video/webm;codecs=h264', 'video/webm;codecs=vp9', 'video/webm'];
 const AUDIO = ['audio/webm;codecs=pcm', 'audio/webm;codecs=opus', 'audio/webm']; // PCM = lossless
 
-export function createStudio({ root, link, hub, remote, prompter, log, toast, audioCtx }) {
+export function createStudio({ root, link, hub, remote, prompter, log, toast, audioCtx, notifyRec }) {
   root.innerHTML = `
     <div class="st-main">
       <div class="st-cams" data-st="cams"></div>
@@ -248,6 +248,7 @@ export function createStudio({ root, link, hub, remote, prompter, log, toast, au
   // ------------------------------------------------------------------ recording
   // Record/Stop marks go to one take log for the whole take, even if the mode changes.
   function mark(t, on) {
+    notifyRec?.(on, t.name); // phone mics keep their own full-quality copy of the take
     if (t.mine) log.event('rec', { on, take: t.name, hub: 'this computer' });
     else link.send({ t: 'rec', on, take: t.name });
   }

@@ -23,6 +23,7 @@ const SECTIONS = [
   ['phones', 'Phone cameras', true],
   ['vcams', 'Virtual cameras (NDI, vMix, OBS…)', false],
   ['mics', 'Microphones', true],
+  ['pmics', 'Phone mics', true],
   ['vmics', 'Virtual inputs (Voicemeeter, NDI…)', false],
 ];
 
@@ -35,7 +36,7 @@ export function createHub({ link, hub, remote, prompter, log, toast, onHome }) {
       <button class="btn ghost small" data-h="refresh">Refresh</button>
     </header>
     <div class="hub-body">
-      <p class="muted hub-lede">Everything plugged into this computer, plus phones joined as cameras. Tick what this shoot uses and give it a name.</p>
+      <p class="muted hub-lede">Everything plugged into this computer, plus phones joined as cameras or mics. Tick what this shoot uses and give it a name.</p>
       ${SECTIONS.map(([key, title]) => `<details class="hub-sec" data-sec="${key}"><summary><span>${title}</span><small class="muted" data-count></small></summary><div class="${key.endsWith('mics') ? 'hub-mics' : 'hub-grid'}" data-list></div></details>`).join('')}
     </div>
     <div class="hub-next"><span class="muted small" data-h-sum></span><button class="btn primary" data-h="next">Next: Studio ›</button></div>
@@ -214,6 +215,7 @@ export function createHub({ link, hub, remote, prompter, log, toast, onHome }) {
     fill('mics', ins.filter((d) => !isVirtual(d)), micRow, P, false, 'No microphones found.');
     fill('vmics', ins.filter(isVirtual), micRow, P, true, 'None.');
     renderPhones();
+    renderPhoneMics();
 
     const draw = () => {
       raf = requestAnimationFrame(draw);
@@ -268,6 +270,52 @@ export function createHub({ link, hub, remote, prompter, log, toast, onHome }) {
     count('phones', phones.size);
   }
 
+  // ------------------------------------------------------------------ phones joined as mics
+  // "Mic for the Hub" on a phone: sound only, from whichever mic is plugged into the phone
+  // (a DJI receiver, a lav…). The phone says which mic it's using; we show that name. It
+  // also keeps a full-quality copy of its own while the Hub records (see notifyRec).
+  const phoneMics = new Map(); // code -> { call, stream, label, el }
+  function renderPhoneMics() {
+    const box = list('pmics');
+    box.replaceChildren();
+    for (let i = meters.length - 1; i >= 0; i--) if (meters[i].phone) meters.splice(i, 1);
+    const P = prefs();
+    const picks = P.pmics || {};
+    if (!phoneMics.size) {
+      box.innerHTML = `<p class="muted small">Mic plugged into a phone? On the phone: Sapphire → <b>Mic for the Hub</b> → enter this computer's code <b class="hub-code">${esc(link.code)}</b>. It shows up here with its mic's name.</p>`;
+    }
+    for (const [code, pm] of phoneMics) {
+      const pick = picks[code] || {};
+      const row = document.createElement('div');
+      row.className = 'hub-mic' + (pick.use === false ? ' off' : '');
+      row.innerHTML = `<label class="hub-use"><input type="checkbox"></label>
+        <div class="hub-mic-txt"><input class="hub-name" maxlength="30" placeholder="Phone mic ${esc(code)}"><div class="muted small"></div></div>
+        <div class="hub-meter"><span></span></div>`;
+      row.querySelector('.muted').textContent = `${pm.label || 'Phone microphone'} · phone ${code}${pm.stream ? '' : ' · connecting…'}`;
+      const name = row.querySelector('.hub-name');
+      const use = row.querySelector('input[type=checkbox]');
+      name.value = pick.name || '';
+      use.checked = pick.use !== false;
+      name.onchange = () => savePick('pmics', code, { name: name.value.trim() });
+      use.onchange = () => {
+        savePick('pmics', code, { use: use.checked });
+        row.classList.toggle('off', !use.checked);
+      };
+      if (pm.stream && audioCtx) {
+        const an = audioCtx.createAnalyser();
+        an.fftSize = 1024;
+        audioCtx.createMediaStreamSource(pm.stream).connect(an);
+        meters.push({ id: 'phone-' + code, phone: true, an, bar: row.querySelector('.hub-meter span'), buf: new Float32Array(an.fftSize), level: 0 });
+      }
+      box.appendChild(row);
+    }
+    count('pmics', phoneMics.size);
+  }
+  // Recording started/stopped in Studio: phone mics keep their own full-quality copy.
+  function notifyRec(on, take) {
+    for (const code of phoneMics.keys()) link.sendTo(code, { t: 'rec', on, take });
+  }
+
   // ------------------------------------------------------------------ setup → studio
   // What Setup has ticked and opened, named as the user named it.
   function selection() {
@@ -286,13 +334,16 @@ export function createHub({ link, hub, remote, prompter, log, toast, onHome }) {
       const s = open.get(d.deviceId);
       if (s) mics.push({ name: P.mics?.[d.deviceId]?.name || `Mic ${mics.length + 1}`, label: d.label, stream: s });
     }
+    for (const [code, pm] of phoneMics) {
+      if (pm.stream && (P.pmics?.[code]?.use ?? true)) mics.push({ name: P.pmics?.[code]?.name || `Phone mic ${code}`, label: `${pm.label || 'Phone microphone'} (phone ${code})`, stream: pm.stream, phone: true });
+    }
     return { cams, mics };
   }
   function summary() {
     const s = selection();
     view.querySelector('[data-h-sum]').textContent = `${s.cams.length} camera${s.cams.length === 1 ? '' : 's'} · ${s.mics.length} mic${s.mics.length === 1 ? '' : 's'} selected`;
   }
-  const studio = createStudio({ root: view.querySelector('.hub-studio'), link, hub, remote, prompter, log, toast, audioCtx: () => audioCtx });
+  const studio = createStudio({ root: view.querySelector('.hub-studio'), link, hub, remote, prompter, log, toast, audioCtx: () => audioCtx, notifyRec });
   function setMode(m) {
     if (m === 'studio' && studio.recording) return;
     mode = m;
@@ -319,6 +370,30 @@ export function createHub({ link, hub, remote, prompter, log, toast, onHome }) {
   });
   navigator.mediaDevices?.addEventListener?.('devicechange', () => active && scan());
 
+  function micCall(code, call) {
+    phoneMics.get(code)?.call?.close?.();
+    const pm = { call, stream: null, label: call.metadata?.label || '' };
+    phoneMics.set(code, pm);
+    call.on('stream', (s) => {
+      pm.stream = s;
+      // Chrome only feeds a remote WebRTC track to Web Audio (meters) while something
+      // plays it: a muted element does.
+      pm.el = Object.assign(new Audio(), { muted: true, srcObject: s });
+      pm.el.play().catch(() => {});
+      if (active) renderPhoneMics();
+    });
+    const gone = () => {
+      if (phoneMics.get(code) !== pm) return;
+      phoneMics.delete(code);
+      if (active) renderPhoneMics();
+    };
+    call.on('close', gone);
+    call.on('error', gone);
+    call.answer();
+    if (active) renderPhoneMics();
+    toast(`Phone mic ${code} joined${pm.label ? ': ' + pm.label : ''}`);
+  }
+
   return {
     enter() {
       if (active) return;
@@ -340,6 +415,7 @@ export function createHub({ link, hub, remote, prompter, log, toast, onHome }) {
     },
     // A phone camera called in (see link.onCall). Answer without sending anything back.
     onCall(code, call) {
+      if (call.metadata?.kind === 'mic') return micCall(code, call);
       phones.get(code)?.call?.close?.();
       const ph = { call, stream: null };
       phones.set(code, ph);
@@ -360,6 +436,11 @@ export function createHub({ link, hub, remote, prompter, log, toast, onHome }) {
     },
     // Phone disconnected entirely.
     phoneLeft(code) {
+      if (phoneMics.has(code)) {
+        phoneMics.get(code).call?.close?.();
+        phoneMics.delete(code);
+        if (active) renderPhoneMics();
+      }
       const ph = phones.get(code);
       if (!ph) return;
       ph.call?.close?.();

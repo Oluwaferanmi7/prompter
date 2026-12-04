@@ -297,6 +297,10 @@ function fromTarget(msg) {
     case 'state':
       remote.onState(msg);
       break;
+    case 'rec':
+      // From the Hub we joined as a mic: it started/stopped recording.
+      camFeed.onRec(msg);
+      break;
     case 'settings':
       remote.onSettings(msg.settings);
       break;
@@ -349,6 +353,7 @@ const showCamera = () => (location.hash = '#/camera');
 const showHub = () => (location.hash = '#/hub');
 const showVideos = () => (location.hash = '#/videos');
 const showCamFeed = () => (location.hash = '#/feed');
+const showMicFeed = () => (location.hash = '#/mic');
 
 prompter = createPrompter({
   link,
@@ -370,7 +375,7 @@ camera = createCamera({ engine: prompter.engine, log, toast });
 hubView = createHub({ link, hub, remote, prompter, log, toast, onHome: showHome });
 camFeed = createCamFeed({ link, hub, toast, onHome: showHome });
 const videos = createVideos({ toast, onHome: showHome });
-if (store.NS) window.__videos = videos; // test bench (?bench=) only
+if (store.NS) Object.assign(window, { __videos: videos, __bench: { link, camFeed, hubView: () => hubView } }); // test bench (?bench=) only
 // Phones joining as cameras call in; only the Hub (desktop app) takes the call.
 link.onCall = (call, code) => (hubAvailable() ? hubView.onCall(code, call) : call.close());
 home = createHome({
@@ -384,6 +389,7 @@ home = createHome({
   onHub: showHub,
   onVideos: showVideos,
   onCamFeed: showCamFeed,
+  onMicFeed: showMicFeed,
   onRemote: showRemote,
   onScripts() {
     showLocal();
@@ -396,9 +402,10 @@ home = createHome({
 
 function route() {
   const hash = location.hash;
-  const screen = hash.startsWith('#/remote') ? 'remote' : hash.startsWith('#/home') ? 'home' : hash.startsWith('#/camera') ? 'camera' : hash.startsWith('#/hub') ? 'hub' : hash.startsWith('#/feed') ? 'feed' : hash.startsWith('#/videos') ? 'videos' : 'local';
+  const screen = hash.startsWith('#/remote') ? 'remote' : hash.startsWith('#/home') ? 'home' : hash.startsWith('#/camera') ? 'camera' : hash.startsWith('#/hub') ? 'hub' : hash.startsWith('#/feed') ? 'feed' : hash.startsWith('#/mic') ? 'mic' : hash.startsWith('#/videos') ? 'videos' : 'local';
   screenNow = screen;
-  if (screen === 'feed') camFeed.enter();
+  if (screen === 'feed') camFeed.enter('camera');
+  else if (screen === 'mic') camFeed.enter('mic');
   else camFeed.leave();
   if (screen === 'hub') hubView.enter();
   else hubView.leave();

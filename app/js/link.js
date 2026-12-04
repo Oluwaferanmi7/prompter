@@ -293,9 +293,10 @@ export class Link {
   }
 
   // Send a camera stream to the device we're connected to (it answers in its Hub).
-  callTarget(stream) {
+  // metadata says what it is, e.g. { kind: 'mic', label: 'DJI MIC MINI' }.
+  callTarget(stream, metadata) {
     if (!this.peer?.open || !this.targetCode) return null;
-    return this.peer.call(PREFIX + this.targetCode, stream);
+    return this.peer.call(PREFIX + this.targetCode, stream, metadata ? { metadata } : undefined);
   }
 
   send(msg) {

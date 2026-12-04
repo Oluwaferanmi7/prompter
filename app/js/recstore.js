@@ -81,14 +81,14 @@ export async function file(id) {
   if (r && fixed.get(id)?.bytes === r.bytes) return fixed.get(id).file;
   if (!r) return null;
   const parts = await tx(['chunks'], 'readonly', (t) => req(t.objectStore('chunks').getAll(IDBKeyRange.bound([id, 0], [id, Infinity]))));
-  const ext = /mp4/.test(r.mime) ? 'mp4' : 'webm';
+  const ext = /^audio\/mp4/.test(r.mime) ? 'm4a' : /mp4/.test(r.mime) ? 'mp4' : 'webm';
   const d = new Date(r.started);
   const p2 = (n) => String(n).padStart(2, '0');
   const slug = (r.title || 'take').replace(/[^\w-]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
   const name = `${slug}-${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}.${ext}`;
   const type = r.mime.split(';')[0];
   const raw = new File(parts, name, { type });
-  if (ext !== 'mp4') return raw;
+  if (ext === 'webm') return raw;
   let out = raw;
   try {
     const f = await fixMp4(raw);
