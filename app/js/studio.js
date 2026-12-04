@@ -15,6 +15,7 @@
 // This first version records with the app's own engine (MediaRecorder) so recording and
 // the live previews share the same device handles. Phones show as previews; recording
 // them (full quality on the phone, sent over after Stop) is the next step.
+import { camRecSupported, createCamRecorder } from './camrec.js';
 import * as lib from './library.js';
 import * as store from './store.js';
 
@@ -272,9 +273,24 @@ export function createStudio({ root, link, hub, remote, prompter, log, toast, au
     const label = (kind, i, name) => (name === `${kind} ${i}` ? name : `${kind} ${i} - ${name}`);
     cams.forEach((c, i) => take.recs.push({ kind: 'video', mime: vmime, file: `${label('Camera', i + 1, c.name)}.${vext}`, name: c.name, device: c.label, stream: new MediaStream(c.stream.getVideoTracks()) }));
     mics.forEach((m, i) => take.recs.push({ kind: 'audio', mime: amime, file: `${label('Mic', i + 1, m.name)}.webm`, name: m.name, device: m.label, stream: new MediaStream(m.stream.getAudioTracks()) }));
+    // Cameras record on a fixed clock with the hardware encoder, like Sardius (camrec.js);
+    // the browser's recorder is only the fallback when that isn't available.
+    const fixedClock = camRecSupported();
     for (const r of take.recs) {
+      if (r.kind === 'video' && fixedClock) r.file = r.file.replace(/\.[^.]+$/, '.flv');
       r.fid = await deskApi().open(token, r.file);
       r.chain = Promise.resolve();
+      if (r.kind === 'video' && fixedClock) {
+        r.cam = await createCamRecorder(r.stream, (bytes) => deskApi().write(r.fid, bytes.buffer.byteLength === bytes.byteLength ? bytes.buffer : bytes.slice().buffer)).catch(() => null);
+        if (r.cam) {
+          r.mime = `video/x-flv; H.264 ${r.cam.w}x${r.cam.h} constant ${r.cam.fps} fps`;
+          continue;
+        }
+        // This camera's size can't be encoded here: back to the browser's recorder.
+        await deskApi().close(r.fid).catch(() => {});
+        r.file = r.file.replace(/\.flv$/, '.' + vext);
+        r.fid = await deskApi().open(token, r.file);
+      }
       r.mr = new MediaRecorder(r.stream, r.kind === 'video' ? { mimeType: r.mime, videoBitsPerSecond: 16_000_000 } : { mimeType: r.mime });
       r.mr.onstart = () => (r.startedAt = Date.now());
       r.mr.ondataavailable = (e) => {
@@ -284,7 +300,13 @@ export function createStudio({ root, link, hub, remote, prompter, log, toast, au
       r.stopped = new Promise((ok) => (r.mr.onstop = ok));
     }
     take.started = Date.now();
-    for (const r of take.recs) r.mr.start(1000);
+    const t0 = performance.now(); // one clock for every camera: frame N is the same instant on all
+    for (const r of take.recs) {
+      if (r.cam) {
+        r.startedAt = take.started;
+        r.cam.start(t0);
+      } else r.mr.start(1000);
+    }
     mark(take, true); // into the teleprompter's take log
     clock = setInterval(tick, 250);
     tick();
@@ -300,13 +322,19 @@ export function createStudio({ root, link, hub, remote, prompter, log, toast, au
     mark(t, false);
     tick();
     $('saved').textContent = 'Finishing…';
-    for (const r of t.recs) if (r.mr.state !== 'inactive') r.mr.stop();
+    for (const r of t.recs) if (r.mr && r.mr.state !== 'inactive') r.mr.stop();
+    const camStops = t.recs.map((r) => (r.cam ? r.cam.stop().catch((err) => ({ error: String(err?.message || err) })) : null));
     const files = [];
-    for (const r of t.recs) {
-      await r.stopped;
-      await r.chain;
+    for (const [i, r] of t.recs.entries()) {
+      if (r.cam) {
+        r.clock = await camStops[i];
+        if (r.cam.error) r.error = r.cam.error;
+      } else {
+        await r.stopped;
+        await r.chain;
+      }
       const bytes = await deskApi().close(r.fid).catch(() => null);
-      files.push({ file: r.file, kind: r.kind, name: r.name, device: r.device, mime: r.mime, startedAt: r.startedAt, offsetMs: r.startedAt - t.started, bytes, error: r.error || undefined });
+      files.push({ file: r.file, kind: r.kind, name: r.name, device: r.device, mime: r.mime, startedAt: r.startedAt, offsetMs: r.startedAt - t.started, bytes, clock: r.clock || undefined, error: r.error || undefined });
     }
     const manifest = {
       app: 'sapphire',
