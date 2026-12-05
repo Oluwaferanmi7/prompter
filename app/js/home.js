@@ -4,7 +4,6 @@
 import * as lib from './library.js';
 import * as store from './store.js';
 import { hubAvailable } from './hub.js';
-import { createSuite } from './suite.js';
 import { videosAvailable } from './videos.js';
 
 const $ = (id) => document.getElementById(id);
@@ -66,17 +65,14 @@ export function createHome({ link, hub, cloud, summary, toast, onTeleprompter, o
         <div class="hc-txt"><b>Cloud library</b><small data-cloud></small></div>
         <button class="btn small" data-cloud-btn></button>
       </div>
-      <div class="home-suite" hidden></div>
       <div class="home-links">
         <button class="btn ghost small" data-l="scripts">Scripts</button>
         <button class="btn ghost small" data-l="recs">Recordings<span class="rec-badge" hidden></span></button>
         <button class="btn ghost small" data-l="logs">Take logs</button>
-        <button class="btn ghost small" data-suite-link>Church apps</button>
       </div>
       <div class="home-me">This device's code <b data-code></b><span data-status></span></div>
     </div>`;
 
-  const suite = createSuite(view.querySelector('.home-suite'), view.querySelector('[data-suite-link]'));
   const entry = view.querySelector('.home-code-entry');
   const input = entry.querySelector('input');
   let pending = null; // 'remote' | 'viewer' waiting for a code
@@ -189,7 +185,6 @@ export function createHome({ link, hub, cloud, summary, toast, onTeleprompter, o
       view.hidden = false;
       entry.hidden = true;
       refresh();
-      suite.refresh();
     },
     leave() {
       view.hidden = true;
