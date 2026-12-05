@@ -1,9 +1,14 @@
 // Script library. Every phone keeps its own copy; paired phones swap libraries and
 // merge (newest edit wins per script). Deletes are kept as tombstones so they sync too.
+// Libraries (2026-12-02): a script with no `lib` is the person's own ("Mine"). A script with
+// `lib: <Lithos account id>` belongs to that team's shared library (teams.js syncs those).
+// Every script still travels between paired phones with its tag; the list shows one library
+// at a time, picked per device.
 import { uid, NS } from './store.js';
 
 const KEY = NS + 'tp.scripts';
 const ACTIVE = NS + 'tp.activeId';
+const LIB = NS + 'tp.library';
 const TOMBSTONE_TTL = 1000 * 60 * 60 * 24 * 60; // forget deletes after 60 days
 
 export const WELCOME_ID = 'welcome';
@@ -71,7 +76,36 @@ export function subscribe(fn) {
   return () => listeners.delete(fn);
 }
 
-export const all = () => list.filter((s) => !s.deleted).sort((a, b) => b.updated - a.updated);
+// Which library this device's lists show: '' = Mine, else a team (Lithos account id).
+let current = (() => {
+  try {
+    return JSON.parse(localStorage.getItem(LIB) || '""') || '';
+  } catch {
+    return '';
+  }
+})();
+const libListeners = new Set();
+export const libOf = (s) => s?.lib || '';
+export const library = () => current;
+export function onLibrary(fn) {
+  libListeners.add(fn);
+  return () => libListeners.delete(fn);
+}
+export function setLibrary(id) {
+  if ((id || '') === current) return;
+  current = id || '';
+  try {
+    localStorage.setItem(LIB, JSON.stringify(current));
+  } catch {}
+  for (const fn of libListeners) fn(current);
+}
+
+const live = () => list.filter((s) => !s.deleted).sort((a, b) => b.updated - a.updated);
+// The scripts of the library this device is showing (a team's can be empty).
+export const all = () => live().filter((s) => libOf(s) === current);
+// Something to show when a list comes up empty: this library's newest, else any script.
+export const first = () => all()[0] || live()[0] || null;
+// Lookups by id cross libraries: a teleprompter keeps showing what a remote picked.
 export const get = (id) => list.find((s) => s.id === id && !s.deleted) || null;
 export const raw = () => list.slice();
 
@@ -80,7 +114,7 @@ export function getActiveId() {
   try {
     id = JSON.parse(localStorage.getItem(ACTIVE) || 'null');
   } catch {}
-  return get(id) ? id : all()[0].id;
+  return get(id) ? id : first().id;
 }
 export function setActiveId(id) {
   try {
@@ -100,25 +134,40 @@ export function upsert(patch, source = 'local') {
   return s;
 }
 
-export function create(title = 'Untitled script', text = '') {
-  return upsert({ id: uid(), title, text });
+// New scripts go into the library this device is showing.
+export function create(title = 'Untitled script', text = '', where = current) {
+  return upsert({ id: uid(), title, text, ...(where ? { lib: where } : {}) });
+}
+
+// Copy (never move) scripts into another library: new ids, the originals stay as they are.
+export function copyTo(where, ids) {
+  const made = [];
+  for (const id of ids) {
+    const s = get(id);
+    if (s) made.push(create(s.title, s.text, where));
+  }
+  return made;
 }
 
 export function remove(id) {
   const s = list.find((x) => x.id === id);
   if (!s) return;
-  upsert({ id, title: s.title, text: '', deleted: true });
+  upsert({ id, title: s.title, text: '', deleted: true, ...(s.lib ? { lib: s.lib } : {}) });
   if (!list.some((x) => !x.deleted)) upsert({ id: uid(), title: 'Untitled script', text: '' });
 }
 
 // Merge scripts from another phone. Returns the ids that changed here.
-export function merge(incoming, source = 'remote') {
+// `into`: the library they belong to (a team's sync says which; phones send the tag along).
+export function merge(incoming, source = 'remote', into) {
   const changed = [];
   for (const s of incoming || []) {
     if (!s?.id || typeof s.updated !== 'number') continue;
     const mine = list.find((x) => x.id === s.id);
     if (mine && mine.updated >= s.updated) continue;
+    const tag = into !== undefined ? into : typeof s.lib === 'string' ? s.lib : libOf(mine);
     const clean = { id: s.id, title: String(s.title ?? ''), text: String(s.text ?? ''), updated: s.updated, ...(s.deleted ? { deleted: true } : {}) };
+    if (tag) clean.lib = tag;
+    else if (mine) delete mine.lib;
     if (mine) Object.assign(mine, clean);
     else list.push(clean);
     changed.push(s.id);

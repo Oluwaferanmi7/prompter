@@ -6,6 +6,7 @@ import * as lib from './library.js';
 import * as store from './store.js';
 import { fmtTime, wordCount } from './render.js';
 import { fileToScript, ACCEPT } from './importer.js';
+import { teams } from './teams.js';
 
 // Builds nodes in the live document (a <template> fragment is inert and drops
 // checkbox state on adoption).
@@ -230,9 +231,42 @@ export function mountControls({ root, ctl, hub, toast, onOpenRemote, onHome }) {
   }
 
   // ---- scripts
+  // Libraries: Mine, plus each Lithos team this person is on (teams.js). Mine only → no switch at all.
+  function libraries() {
+    const out = [{ id: '', name: 'Mine' }, ...teams.list.map((t) => ({ id: t.id, name: t.name }))];
+    const cur = lib.library();
+    if (cur && !out.some((l) => l.id === cur)) out.push({ id: cur, name: teams.name(cur) });
+    return out;
+  }
+  const libName = (id) => libraries().find((l) => l.id === id)?.name || 'Mine';
+  const rerender = () => !panel.hidden && tab === 'scripts' && renderScripts();
+  lib.onLibrary(rerender);
+  teams.onChange(rerender);
+  lib.subscribe((c) => c.source === 'cloud' && rerender());
+
   function renderScripts() {
     if (tab !== 'scripts') return;
     body.replaceChildren();
+    const libs = libraries();
+    const cur = lib.library();
+    const switcher = h('<div class="lib-switch"></div>');
+    if (libs.length > 1) {
+      for (const l of libs) {
+        const b = h(`<button class="lib-tab${l.id === cur ? ' on' : ''}"></button>`);
+        b.textContent = l.name;
+        b.onclick = () => {
+          lib.setLibrary(l.id);
+          if (l.id) teams.syncNow();
+        };
+        switcher.appendChild(b);
+      }
+    }
+    const note = h('<div class="lib-note"><span></span><button class="btn ghost small">Copy my scripts here</button></div>');
+    if (cur) {
+      const label = { syncing: 'syncing…', offline: 'offline, will sync when back', error: "couldn't reach the server, retrying", out: 'sign in to Lithos to sync' }[teams.status] || 'synced';
+      note.querySelector('span').textContent = `Everyone on ${libName(cur)} sees and edits these · ${label}`;
+      note.querySelector('button').onclick = () => openCopy(cur);
+    }
     const head = h(`<div class="panel-head"><span class="muted">${ctl.local ? 'Tap a script to open the teleprompter' : 'Tap a script to send it to the teleprompter'}</span><span class="head-btns"><label class="btn ghost small">Import<input type="file" accept="${ACCEPT}" multiple hidden></label><button class="btn primary small">+ New</button></span></div>`);
     head.querySelector('button').onclick = () => {
       if (locked()) return;
@@ -274,6 +308,11 @@ export function mountControls({ root, ctl, hub, toast, onOpenRemote, onHome }) {
     }
     const ul = h('<ul class="script-list"></ul>');
     const activeId = ctl.state.scriptId;
+    if (!lib.all().length) {
+      const empty = h('<li class="lib-empty"></li>');
+      empty.textContent = `No scripts in ${libName(cur)} yet. Tap + New, or copy yours in.`;
+      ul.appendChild(empty);
+    }
     for (const s of lib.all()) {
       const words = wordCount(s.text);
       const li = h(`<li class="script-item${s.id === activeId ? ' active' : ''}">
@@ -289,11 +328,88 @@ export function mountControls({ root, ctl, hub, toast, onOpenRemote, onHome }) {
       li.querySelector('.si-more').onclick = () => scriptActions(s);
       ul.appendChild(li);
     }
-    const foot = h(`<div class="panel-foot"><button class="btn ghost small" data-logs>Take logs</button><button class="btn ghost small" data-export>Back up scripts</button><label class="btn ghost small">Restore<input type="file" accept=".json,application/json" hidden></label></div>`);
+    const foot = h(`<div class="panel-foot"><button class="btn ghost small" data-logs>Take logs</button><button class="btn ghost small" data-export>Back up scripts</button><label class="btn ghost small">Restore<input type="file" accept=".json,application/json" hidden></label><button class="btn ghost small" data-teams>Team library</button></div>`);
     foot.querySelector('[data-logs]').onclick = () => openLogs();
     foot.querySelector('[data-export]').onclick = exportScripts;
     foot.querySelector('input').onchange = importScripts;
-    body.append(head, ul, foot);
+    foot.querySelector('[data-teams]').onclick = teamSheet;
+    body.append(...(libs.length > 1 ? [switcher] : []), ...(cur ? [note] : []), head, ul, foot);
+  }
+
+  // Team libraries: sign in to Lithos, see which teams, sign out. Copy-only, never moves anything.
+  function teamSheet() {
+    const sheet = h(`<div class="modal"><div class="modal-card actions-card"><div class="a-title">Team library</div><p class="muted small"></p></div></div>`);
+    const card = sheet.querySelector('.modal-card');
+    const p = card.querySelector('p');
+    const add = (label, fn, cls = '') => {
+      const b = h(`<button class="${cls}">${label}</button>`);
+      b.onclick = () => {
+        sheet.remove();
+        fn?.();
+      };
+      card.appendChild(b);
+    };
+    if (!teams.signedIn) {
+      p.textContent = "Share one set of scripts with your team: everyone on it sees and edits the same library, even when your phones aren't connected. Teams are Lithos accounts; the owner adds people by email in Lithos. Your own scripts stay yours.";
+      add('Sign in with Lithos', () => teams.signIn());
+    } else {
+      const names = teams.list.map((t) => t.name);
+      p.textContent = names.length
+        ? `Signed in to Lithos${teams.email ? ' as ' + teams.email : ''}. Your teams: ${names.join(', ')}. Switch between Mine and a team at the top of the Scripts list.`
+        : `Signed in to Lithos${teams.email ? ' as ' + teams.email : ''}, but you're not on a team yet. Ask the team's owner to add your email in Lithos, then tap Check again.`;
+      add('Check again', () => teams.refresh());
+      add('Sign out of Lithos', () => {
+        if (!confirm('Sign out of Lithos on this device? Team scripts already here stay on it, but stop syncing.')) return;
+        teams.signOut();
+        lib.setLibrary('');
+      });
+    }
+    add('Cancel', null, 'cancel');
+    sheet.addEventListener('click', (e) => e.target === sheet && sheet.remove());
+    root.appendChild(sheet);
+  }
+
+  // Pick some of Mine to copy into a team. Ones already there (same title and words) start unticked.
+  function openCopy(where) {
+    const same = (a, b) => a.title === b.title && a.text === b.text;
+    const theirs = lib.raw().filter((s) => !s.deleted && lib.libOf(s) === where);
+    const mine = lib
+      .raw()
+      .filter((s) => !s.deleted && !lib.libOf(s) && s.id !== lib.WELCOME_ID)
+      .sort((a, b) => b.updated - a.updated);
+    const sheet = h(`<div class="modal"><div class="modal-card logs-card"><div class="a-title"></div>
+      <p class="muted small">Copies go into the team library. Your own scripts stay exactly as they are.</p>
+      <ul class="copy-list"></ul><div class="panel-foot"><button class="btn ghost small" data-cancel>Cancel</button><button class="btn primary small" data-go></button></div></div></div>`);
+    sheet.querySelector('.a-title').textContent = `Copy to ${libName(where)}`;
+    const ul = sheet.querySelector('.copy-list');
+    const go = sheet.querySelector('[data-go]');
+    const count = () => {
+      const n = ul.querySelectorAll('input:checked').length;
+      go.textContent = n ? `Copy ${n}` : 'Copy';
+      go.disabled = !n;
+    };
+    if (!mine.length) ul.appendChild(h('<li class="lib-empty">You have no scripts of your own to copy.</li>'));
+    for (const s of mine) {
+      const there = theirs.some((t) => same(t, s));
+      const li = h(`<li><label><input type="checkbox"${there ? '' : ' checked'}><span></span><small></small></label></li>`);
+      li.querySelector('input').value = s.id;
+      li.querySelector('span').textContent = s.title || 'Untitled';
+      li.querySelector('small').textContent = there ? 'already there' : '';
+      ul.appendChild(li);
+    }
+    ul.onchange = count;
+    count();
+    sheet.querySelector('[data-cancel]').onclick = () => sheet.remove();
+    go.onclick = () => {
+      const ids = [...ul.querySelectorAll('input:checked')].map((i) => i.value);
+      const made = lib.copyTo(where, ids);
+      sheet.remove();
+      toast(`Copied ${made.length} script${made.length === 1 ? '' : 's'} to ${libName(where)}`);
+      teams.syncNow();
+      renderScripts();
+    };
+    sheet.addEventListener('click', (e) => e.target === sheet && sheet.remove());
+    root.appendChild(sheet);
   }
 
   function scriptActions(s) {
@@ -313,6 +429,14 @@ export function mountControls({ root, ctl, hub, toast, onOpenRemote, onHome }) {
       closePanel();
     });
     add('Edit', () => openEditor(s.id));
+    for (const l of libraries()) {
+      if (l.id === lib.libOf(s)) continue;
+      add(`Copy to ${l.name}`, () => {
+        lib.copyTo(l.id, [s.id]);
+        toast(`Copied to ${l.name}`);
+        if (l.id) teams.syncNow();
+      });
+    }
     add('Duplicate', () => {
       lib.create((s.title || 'Untitled') + ' copy', s.text);
       renderScripts();
@@ -322,7 +446,7 @@ export function mountControls({ root, ctl, hub, toast, onOpenRemote, onHome }) {
       () => {
         if (!confirm(`Delete “${s.title || 'Untitled'}”? This can't be undone.`)) return;
         lib.remove(s.id);
-        if (ctl.state.scriptId === s.id) ctl.select(lib.all()[0].id);
+        if (ctl.state.scriptId === s.id) ctl.select(lib.first().id);
         renderScripts();
       },
       'danger'

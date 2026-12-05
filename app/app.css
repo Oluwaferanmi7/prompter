@@ -2944,3 +2944,71 @@ input[type='range']::-moz-range-thumb {
   color: #ff8a78;
   font-weight: 600;
 }
+
+/* Team script libraries: Mine / team switch, copy picker */
+.lib-switch {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 0 0 10px;
+}
+.lib-tab {
+  flex: none;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--text);
+  font: 600 14px var(--f-ui);
+}
+.lib-tab.on {
+  background: var(--yellow);
+  border-color: var(--yellow);
+  color: var(--on-yellow);
+}
+.lib-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 0 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.lib-empty {
+  padding: 18px 6px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 14px;
+}
+.copy-list {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+.copy-list label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 4px;
+  border-bottom: 1px solid var(--line);
+}
+.copy-list input {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+.copy-list span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.copy-list small {
+  color: var(--muted);
+}

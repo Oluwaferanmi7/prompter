@@ -9,7 +9,9 @@
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "vars": {
     // Where sign-in may return to (the app).
-    "APP_ORIGINS": "https://oluwaferanmi7.github.io,http://localhost:5173"
+    "APP_ORIGINS": "https://oluwaferanmi7.github.io,http://localhost:5173",
+    // Lithos (the suite hub): who is on which team, for the team script libraries.
+    "HUB_URL": "https://suite-hub.josephfatile8.workers.dev"
   },
   "d1_databases": [
     { "binding": "DB", "database_name": "prompter", "database_id": "3d5d3a74-ecf2-4872-8a1e-921bec6035a5" }

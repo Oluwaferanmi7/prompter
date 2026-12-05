@@ -9,7 +9,8 @@ import { CLOUD_URL } from './config.js';
 
 const KEY = NS + 'tp.cloud';
 const POLL = 5000;
-const skip = (s) => s.id === lib.WELCOME_ID; // the built-in sample stays local
+// The built-in sample stays local; team scripts go to their team's library (teams.js), not this one.
+const skip = (s) => s.id === lib.WELCOME_ID || !!lib.libOf(s);
 
 function load() {
   try {

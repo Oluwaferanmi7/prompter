@@ -291,13 +291,13 @@ export function createPrompter({ link, log, roster, hub, settings, toast, onOpen
             voice.setScript(s.text);
             voice.setCursorNear(engine.anchor());
           }
-        } else ctl.select(lib.all()[0].id);
+        } else ctl.select(lib.first().id);
       }
     },
     start() {
       engine.applySettings({}, false);
       const pos = store.getPos();
-      const first = (pos && lib.get(pos.id)) || lib.active() || lib.all()[0];
+      const first = (pos && lib.get(pos.id)) || lib.active() || lib.first();
       lib.setActiveId(first.id);
       engine.setScript(first, { resetPosition: true });
       log.resume(first);

@@ -112,6 +112,59 @@ async function sessionUser(env, request) {
   return row.user_id;
 }
 
+// ------------------------------------------------------------------ team libraries (Lithos)
+// A team = a Lithos account (the suite hub's accounts; the owner adds members by email). The app
+// sends the person's Lithos "home" ticket; we ask the hub who that is and which accounts they're on,
+// so the hub stays the only judge of who is on a team. Team scripts are stored like a person's
+// library under the id 't-' + account id ('g-'/'dev-' ids are people, so the two never meet).
+const HUB = (env) => String(env.HUB_URL || 'https://suite-hub.josephfatile8.workers.dev').replace(/\/+$/, '');
+const HUB_CACHE = 60_000; // ms a hub answer is reused (a removed member loses access within a minute)
+const hubCache = new Map(); // sha256(ticket) + '|' + account → { at, data }
+const teamId = (accountId) => 't-' + accountId;
+const okAccount = (id) => typeof id === 'string' && /^[\w.-]{1,80}$/.test(id);
+
+// → the hub's /home answer for this ticket (account = the one asked for), null if signed out.
+async function hubHome(env, request, account = '') {
+  const m = /^Bearer (.+)$/.exec(request.headers.get('authorization') || '');
+  if (!m) return null;
+  const key = (await sha256(m[1])) + '|' + account;
+  const hit = hubCache.get(key);
+  if (hit && Date.now() - hit.at < HUB_CACHE) return hit.data;
+  const res = await fetch(`${HUB(env)}/home${account ? '?account=' + encodeURIComponent(account) : ''}`, { headers: { authorization: 'Bearer ' + m[1] } });
+  if (res.status === 401) return hubCache.delete(key), null;
+  if (!res.ok) throw Object.assign(new Error('Lithos is not answering'), { status: 502 });
+  const data = await res.json();
+  if (hubCache.size > 500) hubCache.clear();
+  hubCache.set(key, { at: Date.now(), data });
+  return data;
+}
+// The person's teams. Older hubs only send `account` (no list, maybe no id): use what's there.
+function teamsOf(home) {
+  const list = Array.isArray(home?.accounts) ? home.accounts : home?.account ? [home.account] : [];
+  return list.filter((a) => okAccount(a?.id)).map((a) => ({ id: a.id, name: String(a.name || 'Team'), role: a.role || '' }));
+}
+
+async function teamApi(env, request, path, h) {
+  if (path === '/api/team/list' && request.method === 'GET') {
+    const home = await hubHome(env, request);
+    if (!home) return json({ error: 'Signed out of Lithos' }, 401, h);
+    return json({ email: home.email, name: home.name, teams: teamsOf(home) }, 200, h);
+  }
+  if (path === '/api/team/sync' && request.method === 'POST') {
+    if (Number(request.headers.get('content-length') || 0) > 5_000_000) return json({ error: 'Too big' }, 413, h);
+    const body = await request.json().catch(() => ({}));
+    if (!okAccount(body.account)) return json({ error: 'Which team?' }, 400, h);
+    const home = await hubHome(env, request, body.account);
+    if (!home) return json({ error: 'Signed out of Lithos' }, 401, h);
+    // Only the account the hub itself says this person is on, never one the request names alone.
+    const team = teamsOf(home).find((t) => t.id === body.account);
+    if (!team) return json({ error: "You're not on that team" }, 403, h);
+    await lib.upsertUser(env.DB, { id: teamId(team.id), email: '', name: team.name });
+    return json({ ...(await lib.sync(env.DB, teamId(team.id), body)), team }, 200, h);
+  }
+  return json({ error: 'Not found' }, 404, h);
+}
+
 // ------------------------------------------------------------------ routes
 export const appHandler = {
   async fetch(request, env) {
@@ -132,6 +185,9 @@ export const appHandler = {
           const u = await lib.getUser(env.DB, hand.userId);
           return json({ token, email: u.email, name: u.name }, 200, h);
         }
+
+        // Team libraries sign in with Lithos, not with this server's own Google session.
+        if (path.startsWith('/api/team/')) return await teamApi(env, request, path, h);
 
         const userId = await sessionUser(env, request);
         if (!userId) return json({ error: 'Signed out' }, 401, h);
@@ -237,7 +293,7 @@ export const appHandler = {
       return new Response('Not found', { status: 404 });
     } catch (err) {
       console.error(err);
-      if (path.startsWith('/api/')) return json({ error: 'Server error' }, 500, cors(env, request));
+      if (path.startsWith('/api/')) return json({ error: err.status === 502 ? err.message : 'Server error' }, err.status || 500, cors(env, request));
       return page('Error', `<h1>Something went wrong</h1><p>${esc(err.message)}</p>`, 500);
     }
   },
