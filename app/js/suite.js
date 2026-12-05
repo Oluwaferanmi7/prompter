@@ -59,24 +59,11 @@ export function createSuite(box, link) {
     for (const c of me.computers.filter((x) => x.app === app)) {
       const row = el('button', 'sx-pc' + (c.open ? ' open' : ''));
       row.append(el('i'), el('span', '', c.computer), el('small', '', c.open ? 'open' : `closed · ${ago(c.seen)}`));
-      row.onclick = () => (c.open ? go(c, row) : closed(c, row));
+      row.onclick = () => go(c, row);
       list.append(row);
     }
-    if (!me.computers.some((x) => x.app === app && x.open)) list.append(el('div', 'sx-none', `${NAMES[app]} isn't open on any computer right now. Open it on one and it shows up here as open within a minute.`));
     const note = el('div', 'sx-note', 'Your phone has to be on the same Wi-Fi as the computer.');
     box.append(head, tabs, list, note);
-  }
-
-  // A computer that isn't running the app: say so here instead of sending Safari to a page that can't load.
-  function closed(c, row) {
-    const old = row.nextElementSibling;
-    if (old && old.classList.contains('sx-closed')) return old.remove();
-    const msg = el('div', 'sx-closed');
-    msg.append(el('span', '', `${NAMES[c.app]} isn't open on ${c.computer}. Open it there, then tap again.`));
-    const tryIt = el('button', 'btn ghost small', 'Try anyway');
-    tryIt.onclick = () => go(c, row);
-    msg.append(tryIt);
-    row.after(msg);
   }
 
   async function go(c, row) {
